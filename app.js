@@ -1,0 +1,558 @@
+/* global localStorage, document, window, Blob, URL */
+
+const STORAGE_KEYS = {
+  items: "mealWheel.items.v1",
+  history: "mealWheel.history.v1",
+};
+
+const PIN_LOCK = {
+  enabled: true,
+  pin: "1208",
+  maxAttempts: 8,
+};
+
+const DEFAULT_ITEMS = [
+  "麻辣烫",
+  "黄焖鸡",
+  "兰州拉面",
+  "沙县小吃",
+  "肯德基/麦当劳",
+  "炸鸡汉堡",
+  "烤肉拌饭",
+  "盖浇饭",
+  "火锅",
+  "螺蛳粉",
+  "水饺/馄饨",
+  "日料/寿司",
+];
+
+const HISTORY_LIMIT = 30;
+
+function safeJsonParse(raw, fallback) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeItems(lines) {
+  return lines
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+function loadItems() {
+  const raw = localStorage.getItem(STORAGE_KEYS.items);
+  if (!raw) return [...DEFAULT_ITEMS];
+  const parsed = safeJsonParse(raw, null);
+  if (!Array.isArray(parsed)) return [...DEFAULT_ITEMS];
+  const cleaned = normalizeItems(parsed.map((x) => String(x)));
+  return cleaned.length > 0 ? cleaned : [...DEFAULT_ITEMS];
+}
+
+function saveItems(items) {
+  localStorage.setItem(STORAGE_KEYS.items, JSON.stringify(items));
+}
+
+function loadHistory() {
+  const raw = localStorage.getItem(STORAGE_KEYS.history);
+  const parsed = safeJsonParse(raw, []);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function saveHistory(history) {
+  localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(history.slice(0, HISTORY_LIMIT)));
+}
+
+function nowTimestamp() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(
+    d.getMinutes(),
+  )}:${pad(d.getSeconds())}`;
+}
+
+function shuffleInPlace(array) {
+  for (let i = array.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+}
+
+function hslColor(index, total) {
+  const hue = Math.round((index / Math.max(1, total)) * 360);
+  return `hsl(${hue}, 85%, 58%)`;
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function downloadJson(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+let unlockedThisLoad = false;
+
+function normalizePin(raw) {
+  return String(raw ?? "").trim();
+}
+
+function validatePin(pin) {
+  if (!/^\d+$/.test(pin)) return false;
+  return pin.length >= 4 && pin.length <= 12;
+}
+
+function lockUI() {
+  const overlay = document.getElementById("lockOverlay");
+  const input = document.getElementById("pinInput");
+  const error = document.getElementById("lockError");
+  if (!overlay || !input || !error) return;
+  error.textContent = "";
+  overlay.hidden = false;
+  input.value = "";
+  input.focus();
+}
+
+function unlockUI() {
+  const overlay = document.getElementById("lockOverlay");
+  const error = document.getElementById("lockError");
+  if (error) error.textContent = "";
+  if (overlay) overlay.hidden = true;
+}
+
+function ensurePinLock() {
+  if (!PIN_LOCK.enabled) return Promise.resolve();
+  if (unlockedThisLoad) {
+    unlockUI();
+    return Promise.resolve();
+  }
+
+  lockUI();
+
+  const overlay = document.getElementById("lockOverlay");
+  const input = document.getElementById("pinInput");
+  const unlockBtn = document.getElementById("unlockBtn");
+  const error = document.getElementById("lockError");
+  if (!overlay || !input || !unlockBtn || !error) return Promise.resolve();
+
+  let attempts = 0;
+
+  return new Promise((resolve) => {
+    const tryUnlock = () => {
+      const pin = normalizePin(input.value);
+      if (!validatePin(pin)) {
+        error.textContent = "请输入 4~12 位数字密码。";
+        input.focus();
+        return;
+      }
+
+      attempts += 1;
+      if (pin !== PIN_LOCK.pin) {
+        error.textContent = `密码不正确（${attempts}/${PIN_LOCK.maxAttempts}）`;
+        input.value = "";
+        input.focus();
+        if (attempts >= PIN_LOCK.maxAttempts) {
+          unlockBtn.disabled = true;
+          window.setTimeout(() => {
+            attempts = 0;
+            unlockBtn.disabled = false;
+            error.textContent = "";
+            input.focus();
+          }, 8000);
+        }
+        return;
+      }
+
+      unlockedThisLoad = true;
+      unlockUI();
+      resolve();
+    };
+
+    unlockBtn.addEventListener("click", tryUnlock);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") tryUnlock();
+    });
+  });
+}
+
+class Wheel {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.items = [];
+    this.rotation = 0; // radians (absolute)
+    this.isSpinning = false;
+    this._dpr = 1;
+    if (typeof window.ResizeObserver === "function") {
+      this._resizeObserver = new ResizeObserver(() => this.resizeToDisplaySize());
+      this._resizeObserver.observe(canvas);
+    } else {
+      window.addEventListener("resize", () => this.resizeToDisplaySize());
+    }
+  }
+
+  setItems(items) {
+    this.items = items;
+    this.draw();
+  }
+
+  resizeToDisplaySize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const targetSize = Math.floor(Math.min(rect.width, rect.height) * dpr);
+    const size = clamp(targetSize, 260 * dpr, 900 * dpr);
+    if (this.canvas.width === size && this.canvas.height === size && this._dpr === dpr) return;
+    this._dpr = dpr;
+    this.canvas.width = size;
+    this.canvas.height = size;
+    this.draw();
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    const { width, height } = this.canvas;
+    ctx.clearRect(0, 0, width, height);
+
+    const cx = width / 2;
+    const cy = height / 2;
+    const radius = Math.min(width, height) * 0.46;
+    const items = this.items;
+    const n = items.length;
+
+    // background ring
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 8, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.lineWidth = 10;
+    ctx.stroke();
+    ctx.restore();
+
+    if (n === 0) return;
+
+    const segAngle = (Math.PI * 2) / n;
+    const offset = -Math.PI / 2;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(this.rotation);
+
+    for (let i = 0; i < n; i += 1) {
+      const start = offset + i * segAngle;
+      const end = offset + (i + 1) * segAngle;
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, radius, start, end);
+      ctx.closePath();
+      ctx.fillStyle = hslColor(i, n);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(0,0,0,0.18)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // label
+      const text = items[i];
+      const angle = (start + end) / 2;
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.translate(radius * 0.68, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = "rgba(0,0,0,0.86)";
+      ctx.font = `${Math.floor(width / 28)}px ui-sans-serif, system-ui, -apple-system, Segoe UI`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text.length > 10 ? `${text.slice(0, 10)}…` : text, 0, 0);
+      ctx.restore();
+    }
+
+    // center cap
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.12, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  getSelectedIndex() {
+    const n = this.items.length;
+    if (n === 0) return -1;
+    const segAngle = (Math.PI * 2) / n;
+    const rotationMod = ((this.rotation % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    const normalized = ((-rotationMod % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    return Math.floor(normalized / segAngle);
+  }
+
+  spinToIndex(targetIndex, { minSpins = 4, maxSpins = 7, durationMs = 2600 } = {}) {
+    if (this.isSpinning) return Promise.resolve(null);
+    const n = this.items.length;
+    if (n < 2) return Promise.resolve(null);
+    const index = clamp(targetIndex, 0, n - 1);
+
+    const segAngle = (Math.PI * 2) / n;
+    const baseNeeded = -((index + 0.5) * segAngle);
+    const current = this.rotation;
+    const turns = Math.floor(Math.random() * (maxSpins - minSpins + 1)) + minSpins;
+    const k = Math.ceil((current - baseNeeded) / (Math.PI * 2)) + turns;
+    const target = baseNeeded + k * Math.PI * 2;
+
+    const start = current;
+    const delta = target - start;
+    this.isSpinning = true;
+
+    return new Promise((resolve) => {
+      const startTime = performance.now();
+      const tick = (now) => {
+        const t = clamp((now - startTime) / durationMs, 0, 1);
+        const eased = easeOutCubic(t);
+        this.rotation = start + delta * eased;
+        this.draw();
+        if (t < 1) {
+          window.requestAnimationFrame(tick);
+          return;
+        }
+        this.isSpinning = false;
+        resolve(index);
+      };
+      window.requestAnimationFrame(tick);
+    });
+  }
+}
+
+function main() {
+  const canvas = document.getElementById("wheelCanvas");
+  const itemsTextarea = document.getElementById("itemsTextarea");
+  const itemsCount = document.getElementById("itemsCount");
+  const saveState = document.getElementById("saveState");
+  const editorError = document.getElementById("editorError");
+
+  const spinBtn = document.getElementById("spinBtn");
+  const pickBtn = document.getElementById("pickBtn");
+  const shuffleBtn = document.getElementById("shuffleBtn");
+  const saveItemsBtn = document.getElementById("saveItemsBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const resultText = document.getElementById("resultText");
+
+  const historyList = document.getElementById("historyList");
+  const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+
+  const exportBtn = document.getElementById("exportBtn");
+  const importBtn = document.getElementById("importBtn");
+  const importFile = document.getElementById("importFile");
+
+  const wheel = new Wheel(canvas);
+
+  let items = loadItems();
+  let history = loadHistory();
+
+  function renderCounts() {
+    itemsCount.textContent = `${items.length} 项`;
+  }
+
+  function renderEditor() {
+    itemsTextarea.value = items.join("\n");
+    renderCounts();
+  }
+
+  function renderHistory() {
+    historyList.innerHTML = "";
+    if (history.length === 0) {
+      const li = document.createElement("li");
+      li.textContent = "暂无";
+      li.className = "muted";
+      historyList.appendChild(li);
+      return;
+    }
+    for (const entry of history) {
+      const li = document.createElement("li");
+      li.textContent = `${entry.time} · ${entry.item}`;
+      historyList.appendChild(li);
+    }
+  }
+
+  function setSaveState(text, ms = 1200) {
+    saveState.textContent = text;
+    if (ms <= 0) return;
+    window.setTimeout(() => {
+      if (saveState.textContent === text) saveState.textContent = "";
+    }, ms);
+  }
+
+  function setBusy(isBusy) {
+    spinBtn.disabled = isBusy;
+    pickBtn.disabled = isBusy;
+    shuffleBtn.disabled = isBusy;
+    saveItemsBtn.disabled = isBusy;
+    resetBtn.disabled = isBusy;
+    exportBtn.disabled = isBusy;
+    importBtn.disabled = isBusy;
+  }
+
+  function commitItems(newItems, { announce = true } = {}) {
+    items = newItems;
+    saveItems(items);
+    wheel.setItems(items);
+    renderEditor();
+    if (announce) setSaveState("已保存");
+  }
+
+  function pushHistory(item) {
+    history.unshift({ time: nowTimestamp(), item });
+    history = history.slice(0, HISTORY_LIMIT);
+    saveHistory(history);
+    renderHistory();
+  }
+
+  function pickRandomIndex() {
+    if (items.length === 0) return -1;
+    return Math.floor(Math.random() * items.length);
+  }
+
+  function applyPick(index) {
+    if (index < 0 || index >= items.length) return;
+    const picked = items[index];
+    resultText.textContent = picked;
+    pushHistory(picked);
+  }
+
+  function clearError() {
+    editorError.textContent = "";
+  }
+
+  function setError(message) {
+    editorError.textContent = message;
+  }
+
+  // init
+  wheel.setItems(items);
+  wheel.resizeToDisplaySize();
+  renderEditor();
+  renderHistory();
+  renderCounts();
+
+  // events
+  saveItemsBtn.addEventListener("click", () => {
+    clearError();
+    const lines = itemsTextarea.value.split(/\r?\n/);
+    const next = normalizeItems(lines);
+    if (next.length === 0) {
+      setError("至少需要 1 个选项。");
+      return;
+    }
+    commitItems(next);
+  });
+
+  resetBtn.addEventListener("click", () => {
+    clearError();
+    commitItems([...DEFAULT_ITEMS]);
+    setSaveState("已恢复默认");
+  });
+
+  shuffleBtn.addEventListener("click", () => {
+    clearError();
+    const next = [...items];
+    shuffleInPlace(next);
+    commitItems(next);
+    setSaveState("已打乱");
+  });
+
+  pickBtn.addEventListener("click", () => {
+    clearError();
+    if (items.length === 0) return;
+    const idx = pickRandomIndex();
+    applyPick(idx);
+    wheel.rotation = -((idx + 0.5) * ((Math.PI * 2) / items.length));
+    wheel.draw();
+  });
+
+  spinBtn.addEventListener("click", async () => {
+    clearError();
+    if (items.length < 2) {
+      setError("至少需要 2 个选项才能转盘。");
+      return;
+    }
+    setBusy(true);
+    try {
+      const idx = pickRandomIndex();
+      const resolved = await wheel.spinToIndex(idx);
+      if (resolved !== null) applyPick(resolved);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  clearHistoryBtn.addEventListener("click", () => {
+    history = [];
+    saveHistory(history);
+    renderHistory();
+    setSaveState("历史已清空");
+  });
+
+  exportBtn.addEventListener("click", () => {
+    const payload = {
+      version: 1,
+      exportedAt: nowTimestamp(),
+      items,
+      history,
+    };
+    downloadJson("meal-wheel.json", payload);
+    setSaveState("已导出");
+  });
+
+  importBtn.addEventListener("click", () => importFile.click());
+
+  importFile.addEventListener("change", async () => {
+    clearError();
+    const file = importFile.files?.[0];
+    importFile.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = safeJsonParse(text, null);
+      if (!parsed || typeof parsed !== "object") {
+        setError("文件格式不正确（不是 JSON）。");
+        return;
+      }
+      const nextItems = Array.isArray(parsed.items) ? normalizeItems(parsed.items.map((x) => String(x))) : [];
+      if (nextItems.length === 0) {
+        setError("导入失败：items 为空。");
+        return;
+      }
+      commitItems(nextItems, { announce: false });
+      const nextHistory = Array.isArray(parsed.history) ? parsed.history.slice(0, HISTORY_LIMIT) : [];
+      history = nextHistory;
+      saveHistory(history);
+      renderHistory();
+      setSaveState("已导入");
+    } catch {
+      setError("读取文件失败，请重试。");
+    }
+  });
+}
+
+async function boot() {
+  await ensurePinLock();
+  main();
+}
+
+boot();
