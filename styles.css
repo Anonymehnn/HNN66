@@ -76,6 +76,50 @@ body {
   }
 }
 
+@media (max-width: 520px) {
+  .header__inner {
+    padding: 14px 12px;
+  }
+
+  .header__title {
+    font-size: 18px;
+  }
+
+  .container {
+    padding: 12px 12px 28px;
+    gap: 12px;
+  }
+
+  .card {
+    padding: 12px;
+    border-radius: 14px;
+  }
+
+  .wheelCanvas {
+    width: 100%;
+  }
+
+  .wheelControls {
+    justify-content: stretch;
+  }
+
+  .wheelControls .btn {
+    flex: 1 1 46%;
+  }
+
+  .result__value {
+    font-size: 18px;
+  }
+
+  .textarea {
+    min-height: 200px;
+  }
+
+  .lock__row {
+    grid-template-columns: 1fr;
+  }
+}
+
 .card {
   border: 1px solid var(--border);
   border-radius: var(--radius);

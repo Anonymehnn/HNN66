@@ -28,7 +28,7 @@
             inputmode="numeric"
             autocomplete="one-time-code"
             maxlength="12"
-            placeholder="例如：1208"
+            placeholder="密码："
           />
           <button id="unlockBtn" class="btn btnPrimary" type="button">解锁</button>
         </div>
@@ -84,12 +84,10 @@
 
         <div class="editorFooter">
           <div class="muted">
-            点「保存」后会保存在浏览器本地（localStorage）。换电脑/清缓存会丢失，建议用导入/导出备份。
+            点「保存」后会保存在浏览器本地（localStorage）。换电脑/清缓存会丢失，建议偶尔导出备份。
           </div>
           <div class="editorFooter__actions">
             <button id="exportBtn" class="btn btnSmall" type="button">导出 JSON</button>
-            <input id="importFile" class="fileInput" type="file" accept="application/json" />
-            <button id="importBtn" class="btn btnSmall" type="button">导入 JSON</button>
           </div>
         </div>
 

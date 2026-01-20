@@ -357,8 +357,6 @@ function main() {
   const clearHistoryBtn = document.getElementById("clearHistoryBtn");
 
   const exportBtn = document.getElementById("exportBtn");
-  const importBtn = document.getElementById("importBtn");
-  const importFile = document.getElementById("importFile");
 
   const wheel = new Wheel(canvas);
 
@@ -405,7 +403,6 @@ function main() {
     saveItemsBtn.disabled = isBusy;
     resetBtn.disabled = isBusy;
     exportBtn.disabled = isBusy;
-    importBtn.disabled = isBusy;
   }
 
   function commitItems(newItems, { announce = true } = {}) {
@@ -517,36 +514,6 @@ function main() {
     };
     downloadJson("meal-wheel.json", payload);
     setSaveState("已导出");
-  });
-
-  importBtn.addEventListener("click", () => importFile.click());
-
-  importFile.addEventListener("change", async () => {
-    clearError();
-    const file = importFile.files?.[0];
-    importFile.value = "";
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = safeJsonParse(text, null);
-      if (!parsed || typeof parsed !== "object") {
-        setError("文件格式不正确（不是 JSON）。");
-        return;
-      }
-      const nextItems = Array.isArray(parsed.items) ? normalizeItems(parsed.items.map((x) => String(x))) : [];
-      if (nextItems.length === 0) {
-        setError("导入失败：items 为空。");
-        return;
-      }
-      commitItems(nextItems, { announce: false });
-      const nextHistory = Array.isArray(parsed.history) ? parsed.history.slice(0, HISTORY_LIMIT) : [];
-      history = nextHistory;
-      saveHistory(history);
-      renderHistory();
-      setSaveState("已导入");
-    } catch {
-      setError("读取文件失败，请重试。");
-    }
   });
 }
 
