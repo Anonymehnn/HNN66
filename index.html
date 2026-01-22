@@ -39,6 +39,58 @@
       </div>
     </div>
 
+    <div id="resultOverlay" class="celebrate" hidden>
+      <div class="celebrate__card" role="dialog" aria-modal="true" aria-labelledby="celebrateTitle">
+        <div class="celebrate__top">
+          <div id="celebrateTitle" class="celebrate__title">今天就吃</div>
+          <button id="closeResultBtn" class="btn btnSmall" type="button" aria-label="关闭">关闭</button>
+        </div>
+        <div class="celebrate__body">
+          <div class="kitty" aria-hidden="true">
+            <img
+              id="kittyImg"
+              class="kitty__img"
+              alt=""
+              decoding="async"
+              loading="eager"
+              src=""
+            />
+            <div id="kittyFallback" class="hk" hidden>
+              <div class="hk__head">
+                <div class="hk__ear hk__ear--left"></div>
+                <div class="hk__ear hk__ear--right"></div>
+                <div class="hk__face">
+                  <div class="hk__eye hk__eye--left"></div>
+                  <div class="hk__eye hk__eye--right"></div>
+                  <div class="hk__nose"></div>
+                </div>
+                <div class="hk__whisker hk__whisker--l1"></div>
+                <div class="hk__whisker hk__whisker--l2"></div>
+                <div class="hk__whisker hk__whisker--l3"></div>
+                <div class="hk__whisker hk__whisker--r1"></div>
+                <div class="hk__whisker hk__whisker--r2"></div>
+                <div class="hk__whisker hk__whisker--r3"></div>
+              </div>
+              <div class="hk__bow" aria-hidden="true">
+                <div class="hk__bowL"></div>
+                <div class="hk__bowC"></div>
+                <div class="hk__bowR"></div>
+              </div>
+              <div class="hk__paws" aria-hidden="true">
+                <div class="hk__paw hk__paw--left"></div>
+                <div class="hk__paw hk__paw--right"></div>
+              </div>
+            </div>
+          </div>
+          <div class="resultCard">
+            <div id="popupResultText" class="resultCard__text">—</div>
+            <div class="resultCard__sub">开饭啦！</div>
+          </div>
+        </div>
+        <div id="effectLayer" class="effects" aria-hidden="true"></div>
+      </div>
+    </div>
+
     <main class="container">
       <section class="card wheelCard" aria-label="转盘">
         <div class="wheelWrap">
@@ -48,8 +100,11 @@
 
         <div class="wheelControls">
           <button id="spinBtn" class="btn btnPrimary" type="button">开始转</button>
-          <button id="pickBtn" class="btn" type="button">直接随机</button>
-          <button id="shuffleBtn" class="btn" type="button" title="只打乱顺序，不改变内容">打乱顺序</button>
+          <select id="planSelect" class="select selectInline" aria-label="选择方案">
+            <option value="lunch">中餐</option>
+            <option value="dinner">晚餐</option>
+            <option value="pretty">漂亮饭</option>
+          </select>
         </div>
 
         <div class="result">
@@ -70,11 +125,6 @@
         <div class="card__titleRow">
           <h2 class="card__title">编辑选项（每行一个）</h2>
           <div class="card__actions">
-            <select id="planSelect" class="select" aria-label="选择方案">
-              <option value="lunch">中餐</option>
-              <option value="dinner">晚餐</option>
-              <option value="pretty">漂亮饭</option>
-            </select>
             <button id="saveItemsBtn" class="btn btnPrimary" type="button">保存</button>
             <button id="resetBtn" class="btn" type="button">恢复默认</button>
           </div>

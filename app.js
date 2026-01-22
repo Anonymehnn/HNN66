@@ -123,16 +123,9 @@ function nowTimestamp() {
   )}:${pad(d.getSeconds())}`;
 }
 
-function shuffleInPlace(array) {
-  for (let i = array.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [array[i], array[j]] = [array[j], array[i]];
-  }
-}
-
 function hslColor(index, total) {
   const hue = Math.round((index / Math.max(1, total)) * 360);
-  return `hsl(${hue}, 85%, 58%)`;
+  return `hsl(${hue}, 70%, 80%)`;
 }
 
 function clamp(value, min, max) {
@@ -142,6 +135,18 @@ function clamp(value, min, max) {
 function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
+
+const CELEBRATION = {
+  enabled: true,
+  effects: ["sparkles", "fireworks", "hearts", "confetti"],
+};
+
+const KITTY_IMAGES = [
+  "assets/kitty-1.png",
+  "assets/kitty-2.png",
+  "assets/kitty-3.png",
+  "assets/kitty-4.png",
+];
 
 let unlockedThisLoad = false;
 
@@ -225,6 +230,127 @@ function ensurePinLock() {
       if (e.key === "Enter") tryUnlock();
     });
   });
+}
+
+function randomFrom(array) {
+  return array[Math.floor(Math.random() * array.length)];
+}
+
+function randomColor() {
+  const colors = ["#ff4d8d", "#ff86b9", "#ffd1e6", "#ffb3c9", "#ff3b5c", "#fff"];
+  return randomFrom(colors);
+}
+
+function clearChildren(el) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+function spawnCelebrationEffect(effectLayer, type) {
+  clearChildren(effectLayer);
+  const overlayRect = effectLayer.getBoundingClientRect();
+  const burstCount = type === "fireworks" ? 3 : 1;
+
+  const makeParticle = (cls, x, y, dx, dy, c, extraText) => {
+    const p = document.createElement("div");
+    p.className = `particle ${cls}`;
+    p.style.left = `${x}px`;
+    p.style.top = `${y}px`;
+    p.style.setProperty("--dx", `${dx}px`);
+    p.style.setProperty("--dy", `${dy}px`);
+    p.style.setProperty("--c", c);
+    if (cls === "confetti") {
+      const rot = `${Math.floor(Math.random() * 540) - 180}deg`;
+      p.style.setProperty("--rot", rot);
+      p.style.setProperty("--x", `${dx}px`);
+      p.style.setProperty("--x2", `${dx + (Math.random() * 120 - 60)}px`);
+    }
+    if (extraText) p.textContent = extraText;
+    return p;
+  };
+
+  const centerX = overlayRect.width / 2;
+  const centerY = overlayRect.height / 2;
+
+  for (let b = 0; b < burstCount; b += 1) {
+    const baseX = type === "fireworks" ? overlayRect.width * (0.22 + b * 0.28 + Math.random() * 0.06) : centerX;
+    const baseY = type === "fireworks" ? overlayRect.height * (0.32 + Math.random() * 0.14) : centerY * 0.95;
+
+    if (type === "confetti") {
+      const count = 34;
+      for (let i = 0; i < count; i += 1) {
+        const x = overlayRect.width * (0.15 + Math.random() * 0.7);
+        const y = overlayRect.height * 0.2;
+        const dx = Math.random() * 320 - 160;
+        const dy = Math.random() * 60;
+        const p = makeParticle("confetti", x, y, dx, dy, randomColor());
+        p.style.animationDuration = `${900 + Math.random() * 700}ms`;
+        p.style.animationDelay = `${Math.random() * 140}ms`;
+        effectLayer.appendChild(p);
+      }
+      continue;
+    }
+
+    const count = type === "sparkles" ? 26 : type === "hearts" ? 18 : 22;
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
+      const dist = (type === "sparkles" ? 180 : type === "hearts" ? 160 : 200) * (0.7 + Math.random() * 0.45);
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist;
+      const c = randomColor();
+      const cls = type === "hearts" ? "heart" : "spark";
+      const text = type === "hearts" ? "♥" : "";
+      const p = makeParticle(cls, baseX, baseY, dx, dy, c, text);
+      p.style.animationDuration = `${750 + Math.random() * 550}ms`;
+      p.style.animationDelay = `${Math.random() * 120}ms`;
+      effectLayer.appendChild(p);
+    }
+  }
+
+  window.setTimeout(() => clearChildren(effectLayer), 1400);
+}
+
+function wireResultPopup() {
+  const overlay = document.getElementById("resultOverlay");
+  const closeBtn = document.getElementById("closeResultBtn");
+  const effectLayer = document.getElementById("effectLayer");
+  const textEl = document.getElementById("popupResultText");
+  const kittyImg = document.getElementById("kittyImg");
+  const kittyFallback = document.getElementById("kittyFallback");
+  if (!overlay || !closeBtn || !effectLayer || !textEl) return { show: () => {} };
+
+  const hide = () => {
+    overlay.hidden = true;
+    clearChildren(effectLayer);
+  };
+
+  closeBtn.addEventListener("click", hide);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) hide();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (!overlay.hidden && e.key === "Escape") hide();
+  });
+
+  const show = (text) => {
+    textEl.textContent = text;
+    overlay.hidden = false;
+    if (kittyImg) {
+      const src = randomFrom(KITTY_IMAGES);
+      kittyImg.src = src;
+      kittyImg.hidden = false;
+      if (kittyFallback) kittyFallback.hidden = true;
+      kittyImg.onerror = () => {
+        kittyImg.hidden = true;
+        if (kittyFallback) kittyFallback.hidden = false;
+      };
+    }
+    if (CELEBRATION.enabled) {
+      const type = randomFrom(CELEBRATION.effects);
+      spawnCelebrationEffect(effectLayer, type);
+    }
+  };
+
+  return { show, hide };
 }
 
 class Wheel {
@@ -386,8 +512,6 @@ function main() {
   const editorError = document.getElementById("editorError");
 
   const spinBtn = document.getElementById("spinBtn");
-  const pickBtn = document.getElementById("pickBtn");
-  const shuffleBtn = document.getElementById("shuffleBtn");
   const saveItemsBtn = document.getElementById("saveItemsBtn");
   const resetBtn = document.getElementById("resetBtn");
   const resultText = document.getElementById("resultText");
@@ -396,6 +520,7 @@ function main() {
   const clearHistoryBtn = document.getElementById("clearHistoryBtn");
 
   const wheel = new Wheel(canvas);
+  const popup = wireResultPopup();
 
   let planId = loadPlanId();
   let items = loadItemsForPlan(planId);
@@ -436,8 +561,6 @@ function main() {
 
   function setBusy(isBusy) {
     spinBtn.disabled = isBusy;
-    pickBtn.disabled = isBusy;
-    shuffleBtn.disabled = isBusy;
     saveItemsBtn.disabled = isBusy;
     resetBtn.disabled = isBusy;
     if (planSelect) planSelect.disabled = isBusy;
@@ -468,6 +591,7 @@ function main() {
     const picked = items[index];
     resultText.textContent = picked;
     pushHistory(picked);
+    popup.show(picked);
   }
 
   function clearError() {
@@ -555,23 +679,6 @@ function main() {
     clearError();
     commitItems([...getPlanById(planId).defaultItems]);
     setSaveState("已恢复默认");
-  });
-
-  shuffleBtn.addEventListener("click", () => {
-    clearError();
-    const next = [...items];
-    shuffleInPlace(next);
-    commitItems(next);
-    setSaveState("已打乱");
-  });
-
-  pickBtn.addEventListener("click", () => {
-    clearError();
-    if (items.length === 0) return;
-    const idx = pickRandomIndex();
-    applyPick(idx);
-    wheel.rotation = -((idx + 0.5) * ((Math.PI * 2) / items.length));
-    wheel.draw();
   });
 
   spinBtn.addEventListener("click", async () => {
