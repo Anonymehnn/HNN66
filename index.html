@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>吃饭大转盘</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -28,13 +28,13 @@
             inputmode="numeric"
             autocomplete="one-time-code"
             maxlength="12"
-            placeholder="密码："
+            placeholder="例如：1208"
           />
           <button id="unlockBtn" class="btn btnPrimary" type="button">解锁</button>
         </div>
         <div id="lockError" class="error" role="alert" aria-live="polite"></div>
         <div class="muted">
-          说明：GitHub Pages 无法做真正的服务器密码保护；这是前端“遮挡式”密码（想要强安全需要后端/网关）。
+          说明：不准偷看~
         </div>
       </div>
     </div>
@@ -70,6 +70,11 @@
         <div class="card__titleRow">
           <h2 class="card__title">编辑选项（每行一个）</h2>
           <div class="card__actions">
+            <select id="planSelect" class="select" aria-label="选择方案">
+              <option value="lunch">中餐</option>
+              <option value="dinner">晚餐</option>
+              <option value="pretty">漂亮饭</option>
+            </select>
             <button id="saveItemsBtn" class="btn btnPrimary" type="button">保存</button>
             <button id="resetBtn" class="btn" type="button">恢复默认</button>
           </div>
@@ -84,10 +89,7 @@
 
         <div class="editorFooter">
           <div class="muted">
-            点「保存」后会保存在浏览器本地（localStorage）。换电脑/清缓存会丢失，建议偶尔导出备份。
-          </div>
-          <div class="editorFooter__actions">
-            <button id="exportBtn" class="btn btnSmall" type="button">导出 JSON</button>
+            点「保存」后会保存在浏览器本地（localStorage）。换电脑/清缓存会丢失。
           </div>
         </div>
 
@@ -98,7 +100,6 @@
     <footer class="footer">
       <div class="footer__inner">
         <span class="muted">离线可用 · 静态网页 · 适合 GitHub Pages 托管</span>
-        <a class="link" href="README.md" target="_blank" rel="noopener">如何托管到 GitHub</a>
       </div>
     </footer>
 

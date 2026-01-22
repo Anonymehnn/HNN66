@@ -1,8 +1,11 @@
-/* global localStorage, document, window, Blob, URL */
+/* global localStorage, document, window */
 
 const STORAGE_KEYS = {
-  items: "mealWheel.items.v1",
-  history: "mealWheel.history.v1",
+  plan: "mealWheel.plan.v1",
+  itemsPrefix: "mealWheel.items.v1.",
+  historyPrefix: "mealWheel.history.v1.",
+  legacyItems: "mealWheel.items.v1",
+  legacyHistory: "mealWheel.history.v1",
 };
 
 const PIN_LOCK = {
@@ -11,19 +14,35 @@ const PIN_LOCK = {
   maxAttempts: 8,
 };
 
-const DEFAULT_ITEMS = [
-  "麻辣烫",
-  "黄焖鸡",
-  "兰州拉面",
-  "沙县小吃",
-  "肯德基/麦当劳",
-  "炸鸡汉堡",
-  "烤肉拌饭",
-  "盖浇饭",
-  "火锅",
-  "螺蛳粉",
-  "水饺/馄饨",
-  "日料/寿司",
+const PLANS = [
+  {
+    id: "lunch",
+    name: "中餐",
+    defaultItems: [
+      "麻辣烫",
+      "黄焖鸡",
+      "兰州拉面",
+      "沙县小吃",
+      "盖浇饭",
+      "烤肉拌饭",
+      "水饺/馄饨",
+      "麻辣香锅",
+      "米线/粉",
+      "炒饭/炒面",
+      "冒菜",
+      "快餐盒饭",
+    ],
+  },
+  {
+    id: "dinner",
+    name: "晚餐",
+    defaultItems: ["火锅", "烤肉", "串串", "烧烤", "螺蛳粉", "麻辣烫", "炒菜+米饭", "砂锅/炖汤", "饺子", "粥/汤面"],
+  },
+  {
+    id: "pretty",
+    name: "漂亮饭",
+    defaultItems: ["日料/寿司", "西餐/牛排", "韩餐", "泰餐", "自助餐", "精致简餐", "轻食沙拉", "烤鱼", "披萨", "甜品+咖啡"],
+  },
 ];
 
 const HISTORY_LIMIT = 30;
@@ -42,27 +61,58 @@ function normalizeItems(lines) {
     .filter((line) => line.length > 0);
 }
 
-function loadItems() {
-  const raw = localStorage.getItem(STORAGE_KEYS.items);
-  if (!raw) return [...DEFAULT_ITEMS];
+function itemsKey(planId) {
+  return `${STORAGE_KEYS.itemsPrefix}${planId}`;
+}
+
+function historyKey(planId) {
+  return `${STORAGE_KEYS.historyPrefix}${planId}`;
+}
+
+function getPlanById(planId) {
+  return PLANS.find((p) => p.id === planId) ?? PLANS[0];
+}
+
+function loadPlanId() {
+  const raw = localStorage.getItem(STORAGE_KEYS.plan);
+  const plan = getPlanById(raw);
+  return plan.id;
+}
+
+function savePlanId(planId) {
+  localStorage.setItem(STORAGE_KEYS.plan, planId);
+}
+
+function loadItemsForPlan(planId) {
+  const plan = getPlanById(planId);
+  if (plan.id === "lunch" && !localStorage.getItem(itemsKey(plan.id))) {
+    const legacy = localStorage.getItem(STORAGE_KEYS.legacyItems);
+    if (legacy) localStorage.setItem(itemsKey(plan.id), legacy);
+  }
+  const raw = localStorage.getItem(itemsKey(plan.id));
+  if (!raw) return [...plan.defaultItems];
   const parsed = safeJsonParse(raw, null);
-  if (!Array.isArray(parsed)) return [...DEFAULT_ITEMS];
+  if (!Array.isArray(parsed)) return [...plan.defaultItems];
   const cleaned = normalizeItems(parsed.map((x) => String(x)));
-  return cleaned.length > 0 ? cleaned : [...DEFAULT_ITEMS];
+  return cleaned.length > 0 ? cleaned : [...plan.defaultItems];
 }
 
-function saveItems(items) {
-  localStorage.setItem(STORAGE_KEYS.items, JSON.stringify(items));
+function saveItemsForPlan(planId, items) {
+  localStorage.setItem(itemsKey(planId), JSON.stringify(items));
 }
 
-function loadHistory() {
-  const raw = localStorage.getItem(STORAGE_KEYS.history);
+function loadHistoryForPlan(planId) {
+  if (planId === "lunch" && !localStorage.getItem(historyKey(planId))) {
+    const legacy = localStorage.getItem(STORAGE_KEYS.legacyHistory);
+    if (legacy) localStorage.setItem(historyKey(planId), legacy);
+  }
+  const raw = localStorage.getItem(historyKey(planId));
   const parsed = safeJsonParse(raw, []);
   return Array.isArray(parsed) ? parsed : [];
 }
 
-function saveHistory(history) {
-  localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(history.slice(0, HISTORY_LIMIT)));
+function saveHistoryForPlan(planId, history) {
+  localStorage.setItem(historyKey(planId), JSON.stringify(history.slice(0, HISTORY_LIMIT)));
 }
 
 function nowTimestamp() {
@@ -91,18 +141,6 @@ function clamp(value, min, max) {
 
 function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
-}
-
-function downloadJson(filename, data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 let unlockedThisLoad = false;
@@ -342,6 +380,7 @@ class Wheel {
 function main() {
   const canvas = document.getElementById("wheelCanvas");
   const itemsTextarea = document.getElementById("itemsTextarea");
+  const planSelect = document.getElementById("planSelect");
   const itemsCount = document.getElementById("itemsCount");
   const saveState = document.getElementById("saveState");
   const editorError = document.getElementById("editorError");
@@ -356,12 +395,11 @@ function main() {
   const historyList = document.getElementById("historyList");
   const clearHistoryBtn = document.getElementById("clearHistoryBtn");
 
-  const exportBtn = document.getElementById("exportBtn");
-
   const wheel = new Wheel(canvas);
 
-  let items = loadItems();
-  let history = loadHistory();
+  let planId = loadPlanId();
+  let items = loadItemsForPlan(planId);
+  let history = loadHistoryForPlan(planId);
 
   function renderCounts() {
     itemsCount.textContent = `${items.length} 项`;
@@ -402,12 +440,12 @@ function main() {
     shuffleBtn.disabled = isBusy;
     saveItemsBtn.disabled = isBusy;
     resetBtn.disabled = isBusy;
-    exportBtn.disabled = isBusy;
+    if (planSelect) planSelect.disabled = isBusy;
   }
 
   function commitItems(newItems, { announce = true } = {}) {
     items = newItems;
-    saveItems(items);
+    saveItemsForPlan(planId, items);
     wheel.setItems(items);
     renderEditor();
     if (announce) setSaveState("已保存");
@@ -416,7 +454,7 @@ function main() {
   function pushHistory(item) {
     history.unshift({ time: nowTimestamp(), item });
     history = history.slice(0, HISTORY_LIMIT);
-    saveHistory(history);
+    saveHistoryForPlan(planId, history);
     renderHistory();
   }
 
@@ -440,14 +478,68 @@ function main() {
     editorError.textContent = message;
   }
 
+  function hasUnsavedChanges() {
+    const lines = itemsTextarea.value.split(/\r?\n/);
+    const current = normalizeItems(lines);
+    if (current.length !== items.length) return true;
+    for (let i = 0; i < current.length; i += 1) {
+      if (current[i] !== items[i]) return true;
+    }
+    return false;
+  }
+
+  function switchPlan(nextPlanId) {
+    const plan = getPlanById(nextPlanId);
+    planId = plan.id;
+    savePlanId(planId);
+    items = loadItemsForPlan(planId);
+    history = loadHistoryForPlan(planId);
+    resultText.textContent = "—";
+    wheel.rotation = 0;
+    wheel.setItems(items);
+    renderEditor();
+    renderHistory();
+    setSaveState(`已切换：${plan.name}`);
+  }
+
   // init
+  if (planSelect) {
+    for (const plan of PLANS) {
+      const opt = planSelect.querySelector(`option[value="${plan.id}"]`);
+      if (!opt) continue;
+      opt.textContent = plan.name;
+    }
+    planSelect.value = planId;
+  }
+
   wheel.setItems(items);
   wheel.resizeToDisplaySize();
+  window.requestAnimationFrame(() => wheel.resizeToDisplaySize());
+  window.addEventListener(
+    "load",
+    () => {
+      wheel.resizeToDisplaySize();
+    },
+    { once: true },
+  );
   renderEditor();
   renderHistory();
   renderCounts();
 
   // events
+  planSelect?.addEventListener("change", () => {
+    clearError();
+    const next = planSelect.value;
+    if (hasUnsavedChanges()) {
+      const ok = window.confirm("你有未保存的改动，切换方案会丢失。确定要切换吗？");
+      if (!ok) {
+        planSelect.value = planId;
+        return;
+      }
+    }
+    switchPlan(next);
+  });
+
   saveItemsBtn.addEventListener("click", () => {
     clearError();
     const lines = itemsTextarea.value.split(/\r?\n/);
@@ -461,7 +553,7 @@ function main() {
 
   resetBtn.addEventListener("click", () => {
     clearError();
-    commitItems([...DEFAULT_ITEMS]);
+    commitItems([...getPlanById(planId).defaultItems]);
     setSaveState("已恢复默认");
   });
 
@@ -500,20 +592,9 @@ function main() {
 
   clearHistoryBtn.addEventListener("click", () => {
     history = [];
-    saveHistory(history);
+    saveHistoryForPlan(planId, history);
     renderHistory();
     setSaveState("历史已清空");
-  });
-
-  exportBtn.addEventListener("click", () => {
-    const payload = {
-      version: 1,
-      exportedAt: nowTimestamp(),
-      items,
-      history,
-    };
-    downloadJson("meal-wheel.json", payload);
-    setSaveState("已导出");
   });
 }
 

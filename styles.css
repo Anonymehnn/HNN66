@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: dark;
   --bg: #0b1220;
   --panel: rgba(255, 255, 255, 0.08);
   --panel-2: rgba(255, 255, 255, 0.12);
@@ -28,6 +28,7 @@ body {
   font-family: var(--font);
   background: radial-gradient(1200px 700px at 30% 20%, #1a2b58 0%, var(--bg) 58%, #060b14 100%);
   color: var(--text);
+  -webkit-text-size-adjust: 100%;
 }
 
 .header {
@@ -113,10 +114,19 @@ body {
 
   .textarea {
     min-height: 200px;
+    font-size: 16px;
   }
 
   .lock__row {
     grid-template-columns: 1fr;
+  }
+
+  .lock__input {
+    font-size: 16px;
+  }
+
+  .select {
+    font-size: 16px;
   }
 }
 
@@ -281,6 +291,28 @@ body {
   gap: 10px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.select {
+  color-scheme: dark;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  padding: 9px 10px;
+  border-radius: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  outline: none;
+}
+
+.select option {
+  color: #0b1220;
+  background: #ffffff;
+}
+
+.select:focus {
+  border-color: rgba(102, 227, 255, 0.55);
+  box-shadow: 0 0 0 4px rgba(102, 227, 255, 0.14);
 }
 
 .textarea {
