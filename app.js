@@ -2,9 +2,7 @@
 
 const STORAGE_KEYS = {
   plan: "mealWheel.plan.v1",
-  itemsPrefix: "mealWheel.items.v1.",
   historyPrefix: "mealWheel.history.v1.",
-  legacyItems: "mealWheel.items.v1",
   legacyHistory: "mealWheel.history.v1",
 };
 
@@ -74,10 +72,6 @@ function normalizeItems(lines) {
     .filter((line) => line.length > 0);
 }
 
-function itemsKey(planId) {
-  return `${STORAGE_KEYS.itemsPrefix}${planId}`;
-}
-
 function historyKey(planId) {
   return `${STORAGE_KEYS.historyPrefix}${planId}`;
 }
@@ -94,24 +88,6 @@ function loadPlanId() {
 
 function savePlanId(planId) {
   localStorage.setItem(STORAGE_KEYS.plan, planId);
-}
-
-function loadItemsForPlan(planId) {
-  const plan = getPlanById(planId);
-  if (plan.id === "lunch" && !localStorage.getItem(itemsKey(plan.id))) {
-    const legacy = localStorage.getItem(STORAGE_KEYS.legacyItems);
-    if (legacy) localStorage.setItem(itemsKey(plan.id), legacy);
-  }
-  const raw = localStorage.getItem(itemsKey(plan.id));
-  if (!raw) return [...plan.defaultItems];
-  const parsed = safeJsonParse(raw, null);
-  if (!Array.isArray(parsed)) return [...plan.defaultItems];
-  const cleaned = normalizeItems(parsed.map((x) => String(x)));
-  return cleaned.length > 0 ? cleaned : [...plan.defaultItems];
-}
-
-function saveItemsForPlan(planId, items) {
-  localStorage.setItem(itemsKey(planId), JSON.stringify(items));
 }
 
 function loadHistoryForPlan(planId) {
@@ -153,13 +129,6 @@ const CELEBRATION = {
   enabled: true,
   effects: ["sparkles", "fireworks", "hearts", "confetti"],
 };
-
-const KITTY_IMAGES = [
-  "assets/kitty-1.png",
-  "assets/kitty-2.png",
-  "assets/kitty-3.png",
-  "assets/kitty-4.png",
-];
 
 let unlockedThisLoad = false;
 
@@ -378,7 +347,6 @@ function wireResultPopup() {
   const closeBtn = document.getElementById("closeResultBtn");
   const effectLayer = document.getElementById("effectLayer");
   const textEl = document.getElementById("popupResultText");
-  const kittyImg = document.getElementById("kittyImg");
   const kittyFallback = document.getElementById("kittyFallback");
   if (!overlay || !closeBtn || !effectLayer || !textEl) return { show: () => {} };
 
@@ -398,16 +366,7 @@ function wireResultPopup() {
   const show = (text) => {
     textEl.textContent = text;
     overlay.hidden = false;
-    if (kittyImg) {
-      const src = randomFrom(KITTY_IMAGES);
-      kittyImg.src = src;
-      kittyImg.hidden = false;
-      if (kittyFallback) kittyFallback.hidden = true;
-      kittyImg.onerror = () => {
-        kittyImg.hidden = true;
-        if (kittyFallback) kittyFallback.hidden = false;
-      };
-    }
+    if (kittyFallback) kittyFallback.hidden = false;
     if (CELEBRATION.enabled) {
       const type = randomFrom(CELEBRATION.effects);
       spawnCelebrationEffect(effectLayer, type);
@@ -587,7 +546,7 @@ function main() {
   const popup = wireResultPopup();
 
   let planId = loadPlanId();
-  let items = loadItemsForPlan(planId);
+  let items = [...getPlanById(planId).defaultItems];
   let history = loadHistoryForPlan(planId);
 
   function renderCounts() {
@@ -632,10 +591,9 @@ function main() {
 
   function commitItems(newItems, { announce = true } = {}) {
     items = newItems;
-    saveItemsForPlan(planId, items);
     wheel.setItems(items);
     renderEditor();
-    if (announce) setSaveState("已保存");
+    if (announce) setSaveState("仅本次生效（想永久改请改 吃啥.txt）", 1800);
   }
 
   function pushHistory(item) {
@@ -680,7 +638,7 @@ function main() {
     const plan = getPlanById(nextPlanId);
     planId = plan.id;
     savePlanId(planId);
-    items = loadItemsForPlan(planId);
+    items = [...plan.defaultItems];
     history = loadHistoryForPlan(planId);
     resultText.textContent = "—";
     wheel.rotation = 0;
