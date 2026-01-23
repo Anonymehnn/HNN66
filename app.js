@@ -19,29 +19,42 @@ const PLANS = [
     id: "lunch",
     name: "中餐",
     defaultItems: [
-      "麻辣烫",
-      "黄焖鸡",
-      "兰州拉面",
-      "沙县小吃",
-      "盖浇饭",
-      "烤肉拌饭",
-      "水饺/馄饨",
-      "麻辣香锅",
-      "米线/粉",
-      "炒饭/炒面",
-      "冒菜",
-      "快餐盒饭",
+      "袁记云吞",
+      "砍肉粉",
+      "华辉肠粉",
+      "杨国福麻辣烫",
+      "西南门麻辣香锅",
+      "西园饭堂",
+      "绿榕园饭堂",
+      "噔噔面",
+      "达美乐",
+      "西南门吃面",
     ],
   },
   {
     id: "dinner",
     name: "晚餐",
-    defaultItems: ["火锅", "烤肉", "串串", "烧烤", "螺蛳粉", "麻辣烫", "炒菜+米饭", "砂锅/炖汤", "饺子", "粥/汤面"],
+    defaultItems: [
+      "绿榕园饭堂",
+      "西南门木桶饭",
+      "北门木桶饭",
+      "鸡翅煲",
+      "外卖小龙虾",
+      "芙蓉大馆",
+      "脆鸡煲",
+      "烧烤",
+      "西园饭堂",
+      "肯德基麦当当",
+      "卢家麻麻",
+      "北门鸡公煲",
+      "达美乐",
+      "寿司",
+    ],
   },
   {
     id: "pretty",
     name: "漂亮饭",
-    defaultItems: ["日料/寿司", "西餐/牛排", "韩餐", "泰餐", "自助餐", "精致简餐", "轻食沙拉", "烤鱼", "披萨", "甜品+咖啡"],
+    defaultItems: ["牛蛙 蛙来哒", "脆鸡煲", "自助", "椰子鸡", "泰国菜", "海鲜煲", "萨莉亚", "小龙虾", "潮发", "海底捞", "烧烤", "寿司"],
   },
 ];
 
@@ -157,6 +170,57 @@ function normalizePin(raw) {
 function validatePin(pin) {
   if (!/^\d+$/.test(pin)) return false;
   return pin.length >= 4 && pin.length <= 12;
+}
+
+function parseMealTxtPlans(text) {
+  const result = {
+    lunch: [],
+    dinner: [],
+    pretty: [],
+  };
+
+  let current = null;
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith("#")) continue;
+
+    if (/^中餐[：:]/.test(line)) {
+      current = "lunch";
+      continue;
+    }
+    if (/^晚餐[：:]/.test(line)) {
+      current = "dinner";
+      continue;
+    }
+    if (/^漂亮饭[：:]/.test(line)) {
+      current = "pretty";
+      continue;
+    }
+
+    if (!current) continue;
+    result[current].push(line);
+  }
+
+  return result;
+}
+
+async function tryLoadMealTxtDefaults() {
+  try {
+    if (window.location?.protocol === "file:") return;
+    if (typeof window.fetch !== "function") return;
+    const res = await window.fetch(encodeURI("./吃啥.txt"), { cache: "no-store" });
+    if (!res.ok) return;
+    const text = await res.text();
+    const parsed = parseMealTxtPlans(text);
+    for (const plan of PLANS) {
+      const items = parsed[plan.id];
+      if (Array.isArray(items) && items.length > 0) plan.defaultItems = items;
+    }
+  } catch {
+    // ignore
+  }
 }
 
 function lockUI() {
@@ -706,7 +770,9 @@ function main() {
 }
 
 async function boot() {
+  const plansPromise = tryLoadMealTxtDefaults();
   await ensurePinLock();
+  await plansPromise;
   main();
 }
 
