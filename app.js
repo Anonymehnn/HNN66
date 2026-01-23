@@ -2,6 +2,7 @@
 
 const STORAGE_KEYS = {
   plan: "mealWheel.plan.v1",
+  itemsPrefix: "mealWheel.items.v2.",
   historyPrefix: "mealWheel.history.v1.",
   legacyHistory: "mealWheel.history.v1",
 };
@@ -72,6 +73,10 @@ function normalizeItems(lines) {
     .filter((line) => line.length > 0);
 }
 
+function itemsKey(planId) {
+  return `${STORAGE_KEYS.itemsPrefix}${planId}`;
+}
+
 function historyKey(planId) {
   return `${STORAGE_KEYS.historyPrefix}${planId}`;
 }
@@ -88,6 +93,24 @@ function loadPlanId() {
 
 function savePlanId(planId) {
   localStorage.setItem(STORAGE_KEYS.plan, planId);
+}
+
+function loadItemsForPlan(planId) {
+  const plan = getPlanById(planId);
+  const raw = localStorage.getItem(itemsKey(plan.id));
+  if (!raw) return [...plan.defaultItems];
+  const parsed = safeJsonParse(raw, null);
+  if (!Array.isArray(parsed)) return [...plan.defaultItems];
+  const cleaned = normalizeItems(parsed.map((x) => String(x)));
+  return cleaned.length > 0 ? cleaned : [...plan.defaultItems];
+}
+
+function saveItemsForPlan(planId, items) {
+  localStorage.setItem(itemsKey(planId), JSON.stringify(items));
+}
+
+function clearSavedItemsForPlan(planId) {
+  localStorage.removeItem(itemsKey(planId));
 }
 
 function loadHistoryForPlan(planId) {
@@ -546,7 +569,7 @@ function main() {
   const popup = wireResultPopup();
 
   let planId = loadPlanId();
-  let items = [...getPlanById(planId).defaultItems];
+  let items = loadItemsForPlan(planId);
   let history = loadHistoryForPlan(planId);
 
   function renderCounts() {
@@ -591,9 +614,10 @@ function main() {
 
   function commitItems(newItems, { announce = true } = {}) {
     items = newItems;
+    saveItemsForPlan(planId, items);
     wheel.setItems(items);
     renderEditor();
-    if (announce) setSaveState("仅本次生效（想永久改请改 吃啥.txt）", 1800);
+    if (announce) setSaveState("已保存（存到浏览器缓存）");
   }
 
   function pushHistory(item) {
@@ -638,7 +662,7 @@ function main() {
     const plan = getPlanById(nextPlanId);
     planId = plan.id;
     savePlanId(planId);
-    items = [...plan.defaultItems];
+    items = loadItemsForPlan(planId);
     history = loadHistoryForPlan(planId);
     resultText.textContent = "—";
     wheel.rotation = 0;
@@ -699,8 +723,11 @@ function main() {
 
   resetBtn.addEventListener("click", () => {
     clearError();
-    commitItems([...getPlanById(planId).defaultItems]);
-    setSaveState("已恢复默认");
+    clearSavedItemsForPlan(planId);
+    items = [...getPlanById(planId).defaultItems];
+    wheel.setItems(items);
+    renderEditor();
+    setSaveState("已重置为 吃啥.txt 默认");
   });
 
   spinBtn.addEventListener("click", async () => {
